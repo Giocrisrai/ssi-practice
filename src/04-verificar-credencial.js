@@ -14,6 +14,7 @@
  * La arrendadora solo necesita la clave pública del emisor (de blockchain).
  */
 
+import crypto from "node:crypto";
 import { crearDID } from "./did.js";
 import { emitirCredencial } from "./credential.js";
 import { crearPresentacion } from "./presentation.js";
@@ -52,12 +53,17 @@ const resultado = emitirCredencial(
 const { credencialVerificable } = resultado;
 blockchain.anclarCredencial(resultado.registroBlockchain);
 
+// La arrendadora entrega un desafío aleatorio, que aceptará una sola vez
+const desafio = crypto.randomBytes(16).toString("hex");
+const desafios = new Set([desafio]);
+
 const presentacion = crearPresentacion(
   maria,
   credencialVerificable,
   ["nombreCompleto", "nacionalidad", "numeroCedula"],
   arrendadora.did,
-  "Solicitud de arriendo de apartamento"
+  "Solicitud de arriendo de apartamento",
+  desafio
 );
 
 // --- La arrendadora verifica la presentación ---
@@ -77,7 +83,8 @@ const resultados = verificarPresentacion(
   presentacion,
   registroCivil.claves.clavePublica,
   maria.claves.clavePublica,
-  blockchain.listaRevocacion
+  blockchain.listaRevocacion,
+  { destinatario: arrendadora.did, desafios }
 );
 
 imprimirReporteVerificacion(resultados);
@@ -95,7 +102,8 @@ const resultadosManipulados = verificarPresentacion(
   presentacionManipulada,
   registroCivil.claves.clavePublica,
   maria.claves.clavePublica,
-  blockchain.listaRevocacion
+  blockchain.listaRevocacion,
+  { destinatario: arrendadora.did, desafios }
 );
 
 imprimirReporteVerificacion(resultadosManipulados);

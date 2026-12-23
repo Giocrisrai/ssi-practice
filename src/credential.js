@@ -16,7 +16,7 @@ import { firmar, generarHash, resumirAtributo } from "./crypto-utils.js";
 
 /**
  * Lo que el emisor firma para la divulgación selectiva: los datos generales de
- * la credencial y los resúmenes de sus atributos, sin ningún dato personal.
+ * la credencial y los resúmenes de sus atributos, sin sus valores.
  * El verificador reconstruye este mismo objeto para comprobar la firma.
  */
 export function contenidoSelectivo(credencial, resumenes) {
@@ -73,13 +73,12 @@ export function emitirCredencial(
   // el emisor firma un resumen con sal de CADA atributo. Así el titular puede
   // mostrar unos y ocultar otros, y la firma del emisor se sigue verificando.
   const sales = {};
-  const resumenes = [];
+  const resumenes = {}; // nombre del atributo → resumen de su valor
   for (const [clave, valor] of Object.entries(atributos)) {
     if (clave === "id") continue;
     sales[clave] = crypto.randomBytes(16).toString("hex");
-    resumenes.push(resumirAtributo(sales[clave], clave, valor));
+    resumenes[clave] = resumirAtributo(sales[clave], clave, valor);
   }
-  resumenes.sort(); // el orden no debe revelar a qué atributo corresponde cada uno
 
   credencial.divulgacionSelectiva = {
     resumenes,

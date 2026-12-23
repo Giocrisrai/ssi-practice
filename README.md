@@ -102,7 +102,7 @@ node ejercicios/ejercicio3.js
 
 ## Tests
 
-El proyecto incluye **71 tests** que validan todo el sistema. Los tests corren automáticamente en GitHub Actions al hacer push o pull request.
+El proyecto incluye **75 tests** que validan todo el sistema. Los tests corren automáticamente en GitHub Actions al hacer push o pull request.
 
 ### Ejecutar todos los tests
 
@@ -126,7 +126,7 @@ npm run test:integration    # Flujo completo SSI
 ### Tests en GitHub Actions (CI)
 
 Cada vez que hagas **push** o abras un **Pull Request**, GitHub ejecutará automáticamente:
-- Los 71 tests unitarios y de integración
+- Los 75 tests unitarios y de integración
 - El demo completo
 - Los 4 pasos individuales
 - En Node.js 18, 20, 22 y 24, y dentro de Docker

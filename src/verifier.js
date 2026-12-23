@@ -7,7 +7,7 @@
  * 3. Que la credencial no ha expirado
  * 4. Que la credencial no ha sido revocada
  * 5. Que la credencial pertenece a quien la presenta
- * 6. Que la presentación es reciente
+ * 6. Que la presentación es reciente, va dirigida a él y no se usó antes
  *
  * Todo esto SIN necesidad de contactar al emisor directamente.
  * Solo necesita la clave pública del emisor (disponible en blockchain).
@@ -32,7 +32,7 @@ function didDeClave(clavePublica) {
  */
 function problemaDelEmisor(cred, clavePublicaEmisor) {
   const { resumenes, firmaEmisor, sales } = cred.divulgacionSelectiva ?? {};
-  if (!Array.isArray(resumenes) || !firmaEmisor || !sales) {
+  if (!resumenes || !firmaEmisor || !sales) {
     return "La credencial no trae la firma del emisor";
   }
   if (cred.issuer !== didDeClave(clavePublicaEmisor)) {
@@ -48,11 +48,11 @@ function problemaDelEmisor(cred, clavePublicaEmisor) {
   // Cada dato debe corresponder a un resumen que el emisor firmó
   for (const [clave, valor] of Object.entries(cred.credentialSubject)) {
     if (clave === "id") continue;
-    const autentico = Object.hasOwn(sales, clave)
-      ? resumenes.includes(resumirAtributo(sales[clave], clave, valor))
-      : resumenes.some(
-          (r) => valor === `[OCULTO - hash: ${r.substring(0, 16)}...]`
-        );
+    const firmado = Object.hasOwn(resumenes, clave) ? resumenes[clave] : null;
+    const presentado = Object.hasOwn(sales, clave)
+      ? resumirAtributo(sales[clave], clave, valor) === firmado
+      : valor === `[OCULTO - hash: ${firmado?.substring(0, 16)}...]`;
+    const autentico = firmado !== null && presentado;
     if (!autentico) return `El emisor no firmó el dato "${clave}"`;
   }
   return null;
@@ -61,12 +61,18 @@ function problemaDelEmisor(cred, clavePublicaEmisor) {
 /**
  * Verifica una Verifiable Presentation completa.
  * Realiza múltiples comprobaciones de seguridad.
+ *
+ * @param {object} esperado - Lo que el verificador sabe de su propia solicitud
+ * @param {string} esperado.destinatario - Su DID: rechaza lo dirigido a otros
+ * @param {Set<string>} esperado.desafios - Desafíos que entregó y nadie ha usado.
+ *   Al aceptar una presentación, su desafío se elimina: sirve una sola vez.
  */
 export function verificarPresentacion(
   presentacion,
   clavePublicaEmisor,
   clavePublicaTitular,
-  listaRevocacion = []
+  listaRevocacion = [],
+  { destinatario, desafios } = {}
 ) {
   const resultados = {
     verificaciones: [],
@@ -94,8 +100,24 @@ export function verificarPresentacion(
 
   if (!firmaValidaTitular) resultados.esValida = false;
 
+  const claveDelTitular =
+    didDeClave(clavePublicaTitular) === presentacion.holder;
+  const credenciales = presentacion.verifiableCredential;
+
+  // Sin credenciales no hay nada que demostrar (y el ciclo no revisaría nada)
+  if (!Array.isArray(credenciales) || credenciales.length === 0) {
+    resultados.verificaciones.push({
+      paso: "Contenido de la presentación",
+      resultado: "INVÁLIDA",
+      descripcion: "La presentación no trae ninguna credencial",
+    });
+    resultados.esValida = false;
+  }
+  const atributosRevelados = [];
+  const atributosOcultos = [];
+
   // 2. Verificar que cada credencial fue firmada por el emisor y es del titular
-  for (const cred of presentacion.verifiableCredential) {
+  for (const cred of Array.isArray(credenciales) ? credenciales : []) {
     const problema = problemaDelEmisor(cred, clavePublicaEmisor);
 
     resultados.verificaciones.push({
@@ -105,11 +127,21 @@ export function verificarPresentacion(
         problema ?? `Credencial y datos revelados firmados por ${cred.issuer}`,
     });
 
-    if (problema) resultados.esValida = false;
+    if (problema) {
+      resultados.esValida = false;
+    } else {
+      // Se informa lo que firmó el emisor, no las listas que escribió el titular
+      const { resumenes, sales } = cred.divulgacionSelectiva;
+      for (const clave of Object.keys(resumenes)) {
+        const revelado =
+          Object.hasOwn(sales, clave) &&
+          Object.hasOwn(cred.credentialSubject, clave);
+        (revelado ? atributosRevelados : atributosOcultos).push(clave);
+      }
+    }
 
     const esDelTitular =
-      cred.credentialSubject.id === presentacion.holder &&
-      didDeClave(clavePublicaTitular) === presentacion.holder;
+      claveDelTitular && cred.credentialSubject.id === presentacion.holder;
 
     resultados.verificaciones.push({
       paso: "Pertenencia de la credencial",
@@ -169,12 +201,37 @@ export function verificarPresentacion(
 
   if (!esReciente) resultados.esValida = false;
 
+  // 6. Verificar que fue creada para este verificador y para esta solicitud
+  const comprobar = (paso, seComprueba, correcto, descripcion) => {
+    resultados.verificaciones.push({
+      paso,
+      resultado: !seComprueba ? "SIN COMPROBAR" : correcto ? "VÁLIDO" : "INVÁLIDO",
+      descripcion: seComprueba
+        ? descripcion
+        : "El verificador no indicó qué valor esperaba",
+    });
+    if (seComprueba && !correcto) resultados.esValida = false;
+  };
+  comprobar(
+    "Destinatario",
+    destinatario !== undefined,
+    presentacion.destinatario === destinatario,
+    `Presentación dirigida a ${presentacion.destinatario}`
+  );
+  comprobar(
+    "Desafío de un solo uso",
+    desafios !== undefined,
+    desafios?.has(presentacion.challenge),
+    "Solo se acepta un desafío entregado por este verificador y no usado antes"
+  );
+  if (resultados.esValida) desafios?.delete(presentacion.challenge);
+
   // Resumen
   resultados.detalles = {
     titular: presentacion.holder,
     proposito: presentacion.proposito,
-    atributosRevelados: presentacion.atributosRevelados,
-    atributosOcultos: presentacion.atributosOcultos,
+    atributosRevelados,
+    atributosOcultos,
     destinatario: presentacion.destinatario,
   };
 
@@ -182,7 +239,7 @@ export function verificarPresentacion(
 }
 
 // Comparación exacta: "INVÁLIDA" contiene el texto "VÁLIDA"
-const RESULTADOS_CORRECTOS = ["VÁLIDA", "VIGENTE", "NO REVOCADA", "RECIENTE"];
+const RESULTADOS_CORRECTOS = ["VÁLIDA", "VIGENTE", "NO REVOCADA", "RECIENTE", "VÁLIDO"];
 
 /**
  * Muestra un reporte legible de la verificación.
@@ -193,7 +250,9 @@ export function imprimirReporteVerificacion(resultados) {
   console.log("=".repeat(60));
 
   for (const v of resultados.verificaciones) {
-    const icono = RESULTADOS_CORRECTOS.includes(v.resultado) ? "[OK]" : "[!!]";
+    const icono = RESULTADOS_CORRECTOS.includes(v.resultado)
+      ? "[OK]"
+      : v.resultado === "SIN COMPROBAR" ? "[--]" : "[!!]";
 
     console.log(`\n  ${icono} ${v.paso}: ${v.resultado}`);
     console.log(`      ${v.descripcion}`);
@@ -203,10 +262,10 @@ export function imprimirReporteVerificacion(resultados) {
   console.log(`  RESULTADO FINAL: ${resultados.esValida ? "PRESENTACION VALIDA" : "PRESENTACION INVALIDA"}`);
   console.log("-".repeat(60));
 
-  if (resultados.detalles.atributosRevelados) {
+  if (resultados.detalles.atributosRevelados.length > 0) {
     console.log(`\n  Datos compartidos: ${resultados.detalles.atributosRevelados.join(", ")}`);
   }
-  if (resultados.detalles.atributosOcultos?.length > 0) {
+  if (resultados.detalles.atributosOcultos.length > 0) {
     console.log(`  Datos protegidos:  ${resultados.detalles.atributosOcultos.join(", ")}`);
   }
   console.log(`  Propósito: ${resultados.detalles.proposito}`);

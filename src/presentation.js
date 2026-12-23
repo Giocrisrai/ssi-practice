@@ -24,13 +24,16 @@ import { firmar, resumirAtributo } from "./crypto-utils.js";
  * @param {string[]} atributosARevelar - Lista de atributos a incluir
  * @param {string} destinatarioDID - DID del verificador que recibirá la presentación
  * @param {string} proposito - Para qué se comparte (ej: "Solicitud de arriendo")
+ * @param {string} desafio - Valor aleatorio que entregó el verificador. Al firmarlo,
+ *   el titular demuestra que la presentación se creó para esta solicitud.
  */
 export function crearPresentacion(
   titular,
   credencial,
   atributosARevelar,
   destinatarioDID,
-  proposito
+  proposito,
+  desafio = crypto.randomBytes(16).toString("hex")
 ) {
   // Extraer solo los atributos seleccionados de la credencial
   const atributosFiltrados = {};
@@ -76,9 +79,9 @@ export function crearPresentacion(
     atributosRevelados: atributosARevelar,
     atributosOcultos,
     created: new Date().toISOString(),
-    // Valor aleatorio único. En un sistema real lo elige el VERIFICADOR y rechaza
-    // los repetidos: así nadie puede reenviar una presentación ya usada.
-    challenge: crypto.randomBytes(16).toString("hex"),
+    // Lo elige el VERIFICADOR y lo acepta una sola vez: así nadie puede reenviar
+    // una presentación ya usada.
+    challenge: desafio,
   };
 
   // El titular firma la presentación con SU clave privada

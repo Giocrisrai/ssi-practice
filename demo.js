@@ -14,6 +14,7 @@
  * ============================================================================
  */
 
+import crypto from "node:crypto";
 import { crearDID } from "./src/did.js";
 import { emitirCredencial } from "./src/credential.js";
 import {
@@ -123,12 +124,17 @@ atributos.forEach((a) => {
   console.log(`    ${compartido ? "[REVELAR]" : "[OCULTAR]"} ${a}`);
 });
 
+// La arrendadora entrega un desafío aleatorio, que aceptará una sola vez
+const desafio = crypto.randomBytes(16).toString("hex");
+const desafios = new Set([desafio]);
+
 const presentacion = crearPresentacion(
   ciudadana,
   credencial.credencialVerificable,
   atributosCompartidos,
   arrendadora.did,
-  "Solicitud de arriendo - Apartamento 3B, Edificio Sol"
+  "Solicitud de arriendo - Apartamento 3B, Edificio Sol",
+  desafio
 );
 
 console.log("\n  Presentación creada y firmada por María.");
@@ -160,7 +166,8 @@ const resultados = verificarPresentacion(
   presentacion,
   registroCivil.claves.clavePublica,
   ciudadana.claves.clavePublica,
-  blockchain.listaRevocacion
+  blockchain.listaRevocacion,
+  { destinatario: arrendadora.did, desafios }
 );
 
 imprimirReporteVerificacion(resultados);

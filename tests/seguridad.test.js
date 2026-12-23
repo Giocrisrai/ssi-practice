@@ -111,6 +111,56 @@ describe("Ataques que el verificador debe rechazar", () => {
     assert.ok(!texto.includes(generarHash(atributos.fechaNacimiento).substring(0, 16)));
   });
 
+  it("el titular envía una presentación sin ninguna credencial", () => {
+    const presentacion = presentar(maria, credencialVerificable, ["nombre"]);
+    for (const vacia of [[], undefined]) {
+      const alterada = refirmar(
+        { ...presentacion, verifiableCredential: vacia }, maria
+      );
+      assert.equal(verificar(alterada).esValida, false);
+    }
+  });
+
+  it("el titular inventa un atributo oculto usando el hash de otro", () => {
+    const presentacion = structuredClone(
+      presentar(maria, credencialVerificable, ["nombre"])
+    );
+    const sujeto = presentacion.verifiableCredential[0].credentialSubject;
+    sujeto.licenciaMedica = sujeto.fechaNacimiento;
+
+    assert.equal(verificar(refirmar(presentacion, maria)).esValida, false);
+  });
+
+  it("el titular declara haber revelado algo que mantiene oculto", () => {
+    const presentacion = presentar(maria, credencialVerificable, ["nombre"]);
+    const { detalles } = verificar(
+      refirmar(
+        { ...presentacion, atributosRevelados: ["mayorDeEdad"], atributosOcultos: [] },
+        maria
+      )
+    );
+
+    assert.deepEqual(detalles.atributosRevelados, ["nombre"]);
+    assert.deepEqual(detalles.atributosOcultos, ["fechaNacimiento"]);
+  });
+
+  it("se reenvía una presentación ya usada, o dirigida a otro verificador", () => {
+    const desafios = new Set(["desafio-1"]);
+    const presentacion = crearPresentacion(
+      maria, credencialVerificable, ["nombre"], arrendadora.did, "Arriendo", "desafio-1"
+    );
+    const recibir = (destinatario, pendientes = desafios) =>
+      verificarPresentacion(
+        presentacion, registroCivil.claves.clavePublica, maria.claves.clavePublica,
+        [], { destinatario, desafios: pendientes }
+      );
+
+    assert.equal(recibir(crearDID("Banco").did).esValida, false);
+    assert.equal(recibir(arrendadora.did, new Set(["otro"])).esValida, false);
+    assert.equal(recibir(arrendadora.did).esValida, true);
+    assert.equal(recibir(arrendadora.did).esValida, false, "segundo uso");
+  });
+
   it("el reporte no marca como correcta una firma inválida", (t) => {
     const lineas = [];
     t.mock.method(console, "log", (linea) => lineas.push(linea));
