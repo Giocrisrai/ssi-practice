@@ -1,0 +1,13 @@
+# docker compose run --rm ssi                  → demo completo
+# docker compose run --rm ssi node --test      → todas las pruebas
+services:
+  ssi:
+    build: .
+    init: true
+    # Usa tus archivos tal como están ahora, sin volver a construir la imagen.
+    volumes: [".:/practica:ro"]
+    # La práctica no necesita internet, ni escribir en disco, ni permisos especiales.
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

@@ -17,7 +17,7 @@ jobs:
 
     strategy:
       matrix:
-        node-version: [18, 20, 22]
+        node-version: [18, 20, 22, 24]
 
     steps:
       - name: Checkout del repositorio
@@ -40,3 +40,17 @@ jobs:
           node src/02-emitir-credencial.js
           node src/03-crear-presentacion.js
           node src/04-verificar-credencial.js
+
+  docker:
+    name: Imagen de Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose build
+      - name: Demo completo
+        run: docker compose run --rm -T ssi
+      - name: Pruebas
+        run: docker compose run --rm -T ssi node --test
