@@ -12,7 +12,24 @@
  */
 
 import crypto from "node:crypto";
-import { firmar, generarHash } from "./crypto-utils.js";
+import { firmar, generarHash, resumirAtributo } from "./crypto-utils.js";
+
+/**
+ * Lo que el emisor firma para la divulgación selectiva: los datos generales de
+ * la credencial y los resúmenes de sus atributos, sin ningún dato personal.
+ * El verificador reconstruye este mismo objeto para comprobar la firma.
+ */
+export function contenidoSelectivo(credencial, resumenes) {
+  return {
+    id: credencial.id,
+    type: credencial.type,
+    issuer: credencial.issuer,
+    issuanceDate: credencial.issuanceDate,
+    expirationDate: credencial.expirationDate,
+    titular: credencial.credentialSubject.id,
+    resumenes,
+  };
+}
 
 /**
  * Emite una Verifiable Credential.
@@ -47,9 +64,30 @@ export function emitirCredencial(
       ? expiracion.toISOString()
       : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
     credentialSubject: {
-      id: titularDID,
       ...atributos,
+      id: titularDID,
     },
+  };
+
+  // Divulgación selectiva (misma idea que el estándar SD-JWT, RFC 9901):
+  // el emisor firma un resumen con sal de CADA atributo. Así el titular puede
+  // mostrar unos y ocultar otros, y la firma del emisor se sigue verificando.
+  const sales = {};
+  const resumenes = [];
+  for (const [clave, valor] of Object.entries(atributos)) {
+    if (clave === "id") continue;
+    sales[clave] = crypto.randomBytes(16).toString("hex");
+    resumenes.push(resumirAtributo(sales[clave], clave, valor));
+  }
+  resumenes.sort(); // el orden no debe revelar a qué atributo corresponde cada uno
+
+  credencial.divulgacionSelectiva = {
+    resumenes,
+    firmaEmisor: firmar(
+      contenidoSelectivo(credencial, resumenes),
+      emisor.claves.clavePrivada
+    ),
+    sales, // secretas: solo las conoce el titular
   };
 
   // El emisor firma la credencial con su clave privada

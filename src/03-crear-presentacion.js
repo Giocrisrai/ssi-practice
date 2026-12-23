@@ -99,7 +99,7 @@ console.log("\nREFLEXIÓN:");
 console.log("─────────");
 console.log("• María comparte SOLO lo necesario para arrendar");
 console.log("• La arrendadora NO ve la fecha de nacimiento ni dirección actual");
-console.log("• Los datos ocultos se reemplazan por hashes (prueba de existencia)");
+console.log("• Los datos ocultos se reemplazan por hashes con sal (nadie puede adivinarlos)");
 console.log("• La presentación va firmada por María (ella autorizó compartir)");
 console.log("• La credencial original va firmada por el Registro Civil (autenticidad)");
 console.log("• NADA de esto pasa por blockchain (es peer-to-peer)\n");

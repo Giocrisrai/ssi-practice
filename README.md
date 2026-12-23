@@ -31,6 +31,16 @@ cd ssi-practice
 
 No necesitas `npm install` — el proyecto usa solo la librería estándar de Node.js (cero dependencias).
 
+### Con Docker (sin instalar Node.js)
+
+```bash
+docker compose run --rm ssi                               # demo completo
+docker compose run --rm ssi node ejercicios/ejercicio1.js # cualquier archivo
+docker compose run --rm ssi node --test                   # todas las pruebas
+```
+
+El contenedor lee tus archivos tal como están y no tiene acceso a internet.
+
 ## Estructura del Proyecto
 
 ```
@@ -58,6 +68,7 @@ ssi-practice/
 │   ├── presentation.test.js         # Tests de presentaciones
 │   ├── verifier.test.js             # Tests de verificación
 │   ├── blockchain.test.js           # Tests de blockchain
+│   ├── seguridad.test.js            # Ataques que el verificador debe rechazar
 │   └── integration.test.js          # Tests de integración (flujo completo)
 ├── .github/workflows/tests.yml      # CI: tests automáticos en cada push
 ├── package.json
@@ -91,7 +102,7 @@ node ejercicios/ejercicio3.js
 
 ## Tests
 
-El proyecto incluye **63 tests** que validan todo el sistema. Los tests corren automáticamente en GitHub Actions al hacer push o pull request.
+El proyecto incluye **71 tests** que validan todo el sistema. Los tests corren automáticamente en GitHub Actions al hacer push o pull request.
 
 ### Ejecutar todos los tests
 
@@ -107,6 +118,7 @@ npm run test:did            # Identificadores Descentralizados
 npm run test:credential     # Verifiable Credentials
 npm run test:presentation   # Presentaciones y divulgación selectiva
 npm run test:verifier       # Verificación criptográfica
+npm run test:seguridad      # Ataques que el verificador debe rechazar
 npm run test:blockchain     # Simulador de blockchain
 npm run test:integration    # Flujo completo SSI
 ```
@@ -114,10 +126,10 @@ npm run test:integration    # Flujo completo SSI
 ### Tests en GitHub Actions (CI)
 
 Cada vez que hagas **push** o abras un **Pull Request**, GitHub ejecutará automáticamente:
-- Los 63 tests unitarios y de integración
+- Los 71 tests unitarios y de integración
 - El demo completo
 - Los 4 pasos individuales
-- En Node.js 18, 20 y 22
+- En Node.js 18, 20, 22 y 24, y dentro de Docker
 
 Verás un check verde si todo pasa, o rojo si algo falla.
 

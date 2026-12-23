@@ -10,6 +10,7 @@
     "test:credential": "node --test tests/credential.test.js",
     "test:presentation": "node --test tests/presentation.test.js",
     "test:verifier": "node --test tests/verifier.test.js",
+    "test:seguridad": "node --test tests/seguridad.test.js",
     "test:blockchain": "node --test tests/blockchain.test.js",
     "test:integration": "node --test tests/integration.test.js",
     "demo": "node demo.js",

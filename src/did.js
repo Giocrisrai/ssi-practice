@@ -8,7 +8,7 @@
  * En producción se usarían métodos como did:web, did:ion, did:ethr, etc.
  */
 
-import { generarParDeClaves, generarHash } from "./crypto-utils.js";
+import { generarParDeClaves, didDesdeClavePublica } from "./crypto-utils.js";
 
 /**
  * Crea un nuevo DID con su documento DID asociado.
@@ -23,8 +23,7 @@ import { generarParDeClaves, generarHash } from "./crypto-utils.js";
  */
 export function crearDID(nombre) {
   const claves = generarParDeClaves();
-  const idUnico = generarHash(claves.clavePublicaHex).substring(0, 32);
-  const did = `did:example:${idUnico}`;
+  const did = didDesdeClavePublica(claves.clavePublicaHex);
 
   const documentoDID = {
     "@context": "https://www.w3.org/ns/did/v1",

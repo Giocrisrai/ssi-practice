@@ -6,12 +6,57 @@
  * 2. Que la presentación fue autorizada por el titular
  * 3. Que la credencial no ha expirado
  * 4. Que la credencial no ha sido revocada
+ * 5. Que la credencial pertenece a quien la presenta
+ * 6. Que la presentación es reciente
  *
  * Todo esto SIN necesidad de contactar al emisor directamente.
  * Solo necesita la clave pública del emisor (disponible en blockchain).
  */
 
-import { verificarFirma } from "./crypto-utils.js";
+import {
+  didDesdeClavePublica,
+  resumirAtributo,
+  verificarFirma,
+} from "./crypto-utils.js";
+import { contenidoSelectivo } from "./credential.js";
+
+function didDeClave(clavePublica) {
+  return didDesdeClavePublica(
+    clavePublica.export({ type: "spki", format: "der" }).toString("hex")
+  );
+}
+
+/**
+ * Comprueba la credencial contra la clave pública del emisor.
+ * Devuelve la descripción del problema, o null si todo está correcto.
+ */
+function problemaDelEmisor(cred, clavePublicaEmisor) {
+  const { resumenes, firmaEmisor, sales } = cred.divulgacionSelectiva ?? {};
+  if (!Array.isArray(resumenes) || !firmaEmisor || !sales) {
+    return "La credencial no trae la firma del emisor";
+  }
+  if (cred.issuer !== didDeClave(clavePublicaEmisor)) {
+    return "La credencial no fue emitida por el emisor esperado";
+  }
+  const firmaValida = verificarFirma(
+    contenidoSelectivo(cred, resumenes),
+    firmaEmisor,
+    clavePublicaEmisor
+  );
+  if (!firmaValida) return "La firma del emisor no corresponde a esta credencial";
+
+  // Cada dato debe corresponder a un resumen que el emisor firmó
+  for (const [clave, valor] of Object.entries(cred.credentialSubject)) {
+    if (clave === "id") continue;
+    const autentico = Object.hasOwn(sales, clave)
+      ? resumenes.includes(resumirAtributo(sales[clave], clave, valor))
+      : resumenes.some(
+          (r) => valor === `[OCULTO - hash: ${r.substring(0, 16)}...]`
+        );
+    if (!autentico) return `El emisor no firmó el dato "${clave}"`;
+  }
+  return null;
+}
 
 /**
  * Verifica una Verifiable Presentation completa.
@@ -49,21 +94,32 @@ export function verificarPresentacion(
 
   if (!firmaValidaTitular) resultados.esValida = false;
 
-  // 2. Verificar la firma del emisor en la credencial
-  //
-  // NOTA EDUCATIVA: En una implementación real (con bibliotecas como did-jwt
-  // o vc-js), aquí se verificaría la firma del emisor contra la credencial
-  // original completa. En esta simulación simplificada, la presentación
-  // contiene una credencial derivada (con atributos ocultos), por lo que la
-  // firma original del emisor no coincidiría con los datos modificados.
-  // Por eso marcamos este paso como "simulado". La firma del TITULAR sí se
-  // verifica criptográficamente de forma real (paso 1 arriba).
+  // 2. Verificar que cada credencial fue firmada por el emisor y es del titular
   for (const cred of presentacion.verifiableCredential) {
+    const problema = problemaDelEmisor(cred, clavePublicaEmisor);
+
     resultados.verificaciones.push({
       paso: "Firma del emisor",
-      resultado: "VERIFICADA (simulado)",
-      descripcion: `Credencial emitida por ${cred.issuer} (ver nota educativa en verifier.js)`,
+      resultado: problema ? "INVÁLIDA" : "VÁLIDA",
+      descripcion:
+        problema ?? `Credencial y datos revelados firmados por ${cred.issuer}`,
     });
+
+    if (problema) resultados.esValida = false;
+
+    const esDelTitular =
+      cred.credentialSubject.id === presentacion.holder &&
+      didDeClave(clavePublicaTitular) === presentacion.holder;
+
+    resultados.verificaciones.push({
+      paso: "Pertenencia de la credencial",
+      resultado: esDelTitular ? "VÁLIDA" : "INVÁLIDA",
+      descripcion: esDelTitular
+        ? "La credencial fue emitida para quien la presenta"
+        : "La credencial pertenece a otra persona",
+    });
+
+    if (!esDelTitular) resultados.esValida = false;
 
     // 3. Verificar expiración
     const ahora = new Date();
@@ -99,15 +155,19 @@ export function verificarPresentacion(
   // 5. Verificar que la presentación es reciente (anti-replay)
   const creacion = new Date(presentacion.created);
   const antiguedadMinutos = (Date.now() - creacion.getTime()) / 60000;
+  // Se tolera 1 minuto de diferencia entre relojes; más allá, es una fecha futura
+  const esReciente = antiguedadMinutos > -1 && antiguedadMinutos < 30;
 
   resultados.verificaciones.push({
     paso: "Frescura de la presentación",
-    resultado: antiguedadMinutos < 30 ? "RECIENTE" : "ANTIGUA",
+    resultado: esReciente ? "RECIENTE" : "ANTIGUA",
     descripcion:
-      antiguedadMinutos < 30
-        ? `Creada hace ${Math.round(antiguedadMinutos)} minutos`
-        : "La presentación tiene más de 30 minutos - podría ser un ataque de replay",
+      esReciente
+        ? `Creada hace ${Math.max(0, Math.round(antiguedadMinutos))} minutos`
+        : "La presentación no es de los últimos 30 minutos - podría ser un ataque de replay",
   });
+
+  if (!esReciente) resultados.esValida = false;
 
   // Resumen
   resultados.detalles = {
@@ -121,6 +181,9 @@ export function verificarPresentacion(
   return resultados;
 }
 
+// Comparación exacta: "INVÁLIDA" contiene el texto "VÁLIDA"
+const RESULTADOS_CORRECTOS = ["VÁLIDA", "VIGENTE", "NO REVOCADA", "RECIENTE"];
+
 /**
  * Muestra un reporte legible de la verificación.
  */
@@ -130,13 +193,7 @@ export function imprimirReporteVerificacion(resultados) {
   console.log("=".repeat(60));
 
   for (const v of resultados.verificaciones) {
-    const icono = v.resultado.includes("VÁLIDA") ||
-      v.resultado.includes("VIGENTE") ||
-      v.resultado.includes("NO REVOCADA") ||
-      v.resultado.includes("RECIENTE") ||
-      v.resultado.includes("VERIFICADA")
-      ? "[OK]"
-      : "[!!]";
+    const icono = RESULTADOS_CORRECTOS.includes(v.resultado) ? "[OK]" : "[!!]";
 
     console.log(`\n  ${icono} ${v.paso}: ${v.resultado}`);
     console.log(`      ${v.descripcion}`);

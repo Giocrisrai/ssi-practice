@@ -9,7 +9,8 @@
  * El titular decide QUÉ información compartir y CON QUIÉN.
  */
 
-import { firmar, generarHash } from "./crypto-utils.js";
+import crypto from "node:crypto";
+import { firmar, resumirAtributo } from "./crypto-utils.js";
 
 /**
  * Crea una Verifiable Presentation con divulgación selectiva.
@@ -34,6 +35,8 @@ export function crearPresentacion(
   // Extraer solo los atributos seleccionados de la credencial
   const atributosFiltrados = {};
   const atributosOcultos = [];
+  const { sales, ...selectivaPublica } = credencial.divulgacionSelectiva;
+  const salesReveladas = {};
 
   for (const [clave, valor] of Object.entries(
     credencial.credentialSubject
@@ -42,19 +45,25 @@ export function crearPresentacion(
       atributosFiltrados[clave] = valor;
     } else if (atributosARevelar.includes(clave)) {
       atributosFiltrados[clave] = valor;
+      salesReveladas[clave] = sales[clave];
     } else {
-      // En lugar del valor real, incluimos un hash como prueba de existencia
-      atributosFiltrados[clave] = `[OCULTO - hash: ${generarHash(String(valor)).substring(0, 16)}...]`;
+      // En lugar del valor real, incluimos un hash CON SAL como prueba de
+      // existencia. La sal de un atributo oculto nunca sale del titular.
+      const resumen = resumirAtributo(sales[clave], clave, valor);
+      atributosFiltrados[clave] = `[OCULTO - hash: ${resumen.substring(0, 16)}...]`;
       atributosOcultos.push(clave);
     }
   }
 
-  // Crear la credencial derivada (con divulgación selectiva)
+  // Crear la credencial derivada (con divulgación selectiva). La firma completa
+  // (proof) no se envía: cubre también los datos ocultos y no podría verificarse.
+  const { proof: _firmaCompleta, ...credencialSinFirma } = credencial;
   const credencialDerivada = {
-    ...credencial,
+    ...credencialSinFirma,
     credentialSubject: atributosFiltrados,
-    // Mantenemos la prueba original del emisor para verificación
-    _proofOriginal: credencial.proof,
+    // El verificador recibe los resúmenes firmados por el emisor y solo las
+    // sales de los atributos revelados
+    divulgacionSelectiva: { ...selectivaPublica, sales: salesReveladas },
   };
 
   const presentacion = {
@@ -67,8 +76,9 @@ export function crearPresentacion(
     atributosRevelados: atributosARevelar,
     atributosOcultos,
     created: new Date().toISOString(),
-    // Challenge para prevenir ataques de replay
-    challenge: generarHash(`${Date.now()}-${Math.random()}`).substring(0, 32),
+    // Valor aleatorio único. En un sistema real lo elige el VERIFICADOR y rechaza
+    // los repetidos: así nadie puede reenviar una presentación ya usada.
+    challenge: crypto.randomBytes(16).toString("hex"),
   };
 
   // El titular firma la presentación con SU clave privada
