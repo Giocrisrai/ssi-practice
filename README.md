@@ -1,6 +1,8 @@
 # Recurso 3.3.2 – Práctica de Identidad Soberana (SSI)
 
 > **English summary.** Self-sovereign identity (SSI) practice: DIDs, Verifiable Credentials and Verifiable Presentations. The rest of this document is in Spanish.
+>
+> **[Watch the explainer video](https://giocrisrai.github.io/ssi-practice/)** (under 2 minutes, in English, no sound): what stays private, what gets shared and which attacks are rejected, computed with the code in this repository.
 
 ## Descripción
 
@@ -70,6 +72,7 @@ ssi-practice/
 │   ├── blockchain.test.js           # Tests de blockchain
 │   ├── seguridad.test.js            # Ataques que el verificador debe rechazar
 │   └── integration.test.js          # Tests de integración (flujo completo)
+├── video/                           # Genera el video explicativo (en inglés)
 ├── .github/workflows/tests.yml      # CI: tests automáticos en cada push
 ├── package.json
 └── README.md

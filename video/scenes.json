@@ -1,0 +1,92 @@
+{
+  "scenes": [
+    {
+      "kind": "title",
+      "seconds": 5,
+      "title": "Prove who you are without sharing everything",
+      "lead": "Self-sovereign identity, explained with a small JavaScript project."
+    },
+    {
+      "seconds": 10,
+      "title": "From an ID card to a rental",
+      "flow": [
+        [
+          "Identifiers",
+          "Each person or office creates a DID and its keys"
+        ],
+        [
+          "Credential",
+          "The civil registry signs Maria's digital ID"
+        ],
+        [
+          "Presentation",
+          "Maria picks what the landlord may see"
+        ],
+        [
+          "Verification",
+          "The landlord checks it without calling the registry"
+        ]
+      ],
+      "caption": "DID means decentralized identifier. The people and data in this example are fictional."
+    },
+    {
+      "seconds": 13,
+      "title": "Personal data stays with Maria",
+      "from": "wallet",
+      "caption": "The blockchain, simulated here, stores identifiers, public keys and a hash. It holds none of Maria's personal data."
+    },
+    {
+      "seconds": 14,
+      "title": "Share three facts, hide the rest",
+      "from": "share",
+      "caption": "The registry signed a salted hash of each item, so the landlord can trust what is shown and cannot guess what is hidden."
+    },
+    {
+      "seconds": 13,
+      "title": "The landlord runs eight checks",
+      "from": "verify",
+      "caption": "All eight must pass. The keys come from the blockchain, so nobody has to contact the registry."
+    },
+    {
+      "seconds": 14,
+      "title": "What happens when someone cheats",
+      "from": "attacks",
+      "caption": "Four attacks run against the same code. Each one fails a specific check."
+    },
+    {
+      "seconds": 10,
+      "title": "Tested against attacks",
+      "terminal": [
+        {
+          "cmd": "node --test tests/*.test.js | grep -E '^ℹ (tests|pass|fail)'",
+          "expect": "fail 0"
+        }
+      ],
+      "caption": "The tests run on four versions of Node.js and inside Docker, on every change."
+    },
+    {
+      "seconds": 10,
+      "title": "Run it in one command",
+      "rows": [
+        [
+          "With Node.js",
+          "node demo.js runs the whole story, with nothing to install"
+        ],
+        [
+          "With Docker",
+          "docker compose run --rm ssi does the same, without internet access"
+        ],
+        [
+          "In class",
+          "Three exercises for students to solve, with tests to check the modules"
+        ]
+      ]
+    },
+    {
+      "kind": "title",
+      "seconds": 6,
+      "title": "Try it yourself",
+      "lead": "github.com/Giocrisrai/ssi-practice\nGiocrisrai Godoy, professor at Duoc UC and AI Engineer"
+    }
+  ]
+}
